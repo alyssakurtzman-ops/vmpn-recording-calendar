@@ -108,7 +108,12 @@
 <body>
 <div class="page-wrap"><div class="cal-wrap">
 <div class="toolbar">
-  <div><div class="toolbar-title">VMPN Recording Calendar</div><div class="toolbar-sub">Pod bookings only · Skedda + partner shows</div></div>
+  <div><div class="toolbar-title" id="toolbar-title">VMPN Recording Calendar</div><div class="toolbar-sub" id="toolbar-sub">Pod bookings only · Skedda + partner shows</div></div>
+  <div class="view-toggle">
+    <button class="vt-btn active" id="tab-rec"     onclick="setTab('rec')">Recording</button>
+    <button class="vt-btn"        id="tab-publish" onclick="setTab('publish')">Publishing</button>
+    <button class="vt-btn"        id="tab-ooo"     onclick="setTab('ooo')">OOO</button>
+  </div>
   <div class="view-toggle">
     <button class="vt-btn active" id="btn-month"  onclick="setView('month')">Month</button>
     <button class="vt-btn"        id="btn-studio" onclick="setView('studio')">Studio</button>
@@ -145,25 +150,35 @@
 <div class="source-note">
   <span>&#128225; <strong>Live:</strong> <a href="https://voxmedianewyork.skedda.com" target="_blank">Skedda</a></span>
   <span>&#128203; <strong>Partner:</strong> <a href="https://docs.google.com/spreadsheets/d/1htU7HsFkTONfnA8QlgDmS1F3J6Yf7tyPQ-PVK7H1Fec/edit" target="_blank">Bird's Eye View</a></span>
-  <span style="margin-left:auto">Last synced: December 9, 2026 at 12:53 AM ET</span>
+  <span style="margin-left:auto">Last synced: December 9, 2026 at 10:55 AM ET</span>
 </div>
 </div></div>
 <script>
 const PODS=[{key:"Pod 1",label:"Pod 1",sub:"4 Seat, Multicam"},{key:"Pod 2",label:"Pod 2",sub:"2 Seat, Multicam"},{key:"Pod 3",label:"Pod 3",sub:"1 Seat, Multicam"},{key:"Pod 4",label:"Pod 4",sub:"1 Seat, Virtual BG"},{key:"Pod 5",label:"Pod 5",sub:"2 Seats, Virtual BG"},{key:"Pod 6",label:"Pod 6",sub:"2 Seats, Multicam"}];
-const SOURCE_LABELS={skedda:"Skedda (Live)",happyhour:"Happy Hour with Ina Garten",birdseyeview:"Bird's Eye View",inthebooth:"In The Booth with Babish",redflags:"The Red Flags Podcast",vankahhours:"Vankah Hours",prettytough:"Pretty Tough",projectswagger:"Project Swagger",opscal:"Ops Show Recording Calendar",bulwark:"The Bulwark (standing schedule)"};
+const SOURCE_LABELS={skedda:"Skedda (Live)",happyhour:"Happy Hour with Ina Garten",birdseyeview:"Bird's Eye View",inthebooth:"In The Booth with Babish",redflags:"The Red Flags Podcast",vankahhours:"Vankah Hours",prettytough:"Pretty Tough",projectswagger:"Project Swagger",opscal:"Ops Show Recording Calendar",bulwark:"The Bulwark (standing schedule)",opspub:"Ops Show Recording Calendar (episode releases)",opsooo:"Ops Show Recording Calendar (OOO)"};
 const SHORT_NAMES={"Happy Hour with Ina Garten":"Happy Hour w/ Ina","In The Booth with Babish":"In The Booth"};
 const SKEDDA_REFRESH_URL="https://script.google.com/a/macros/voxmedia.com/s/AKfycbxzq1FUApRt_G8jnZfZt3WRkhGXICPAxqv63FBxTurQlo7AY5ksYWaO9336fqRkDbo8/exec";
 const PALETTE=[{bg:"#d6e8fa",tx:"#0c447c"},{bg:"#c8f0e0",tx:"#085041"},{bg:"#fce8d8",tx:"#4a1b0c"},{bg:"#ece8fc",tx:"#26215c"},{bg:"#fde8f0",tx:"#4b1528"},{bg:"#faf3da",tx:"#412402"},{bg:"#dff4e8",tx:"#173404"},{bg:"#f9e0e0",tx:"#501313"},{bg:"#e8f4fc",tx:"#042c53"},{bg:"#f5ece0",tx:"#3a2010"},{bg:"#e4f0e8",tx:"#1a3a22"},{bg:"#f0e8f8",tx:"#3a1560"},{bg:"#fef9e0",tx:"#7a5c00"},{bg:"#f0f4e8",tx:"#2a3a04"},{bg:"#e8f0fc",tx:"#042c63"}];
 const CLR={};let ci=0;
 function clr(s){if(!CLR[s]){CLR[s]=PALETTE[ci%PALETTE.length];ci++;}return CLR[s];}
-let E=[],allShows=[],active=new Set(),knownShows=new Set(),view="month";
+let E=[],allShows=[],active=new Set(),knownShows=new Set(),view="month",tab="rec";
 let vDate=new Date();vDate.setDate(1);
 let wDate=getWeekStart(new Date());
 function getWeekStart(d){const day=d.getDay();const diff=day===0?-6:1-day;const m=new Date(d);m.setDate(d.getDate()+diff);m.setHours(0,0,0,0);return m;}
 function pDate(str){const[m,d,y]=str.split("/");return new Date(+y,+m-1,+d);}
 function fmtTime(t){if(!t||t==="TBD")return"TBD";return t.replace(":00 "," ").replace(" AM"," am").replace(" PM"," pm");}
 function dateKey(dt){return(dt.getMonth()+1)+"/"+dt.getDate()+"/"+dt.getFullYear();}
-function filtered(){return E.filter(e=>active.has(e.show));}
+function catOf(e){return e.cat||"rec";}
+function tabEvents(){return E.filter(e=>catOf(e)===tab);}
+function filtered(){return tabEvents().filter(e=>active.has(e.show));}
+function computeShows(preserve){
+  allShows=[...new Set(tabEvents().map(e=>e.show))].sort((a,b)=>a.localeCompare(b));
+  allShows.forEach(s=>clr(s));
+  const prev=new Set(active);
+  active=new Set(allShows.filter(s=>!preserve||prev.size===0||prev.has(s)||!knownShows.has(s)));
+  if(active.size===0)active=new Set(allShows);
+  knownShows=new Set(allShows);
+}
 
 async function refreshSkedda(){
   const btn=document.getElementById("skedda-refresh-btn");
@@ -193,19 +208,9 @@ async function loadEvents(){
     const resp=await fetch("events.json?t="+Date.now());
     if(!resp.ok)throw new Error("HTTP "+resp.status);
     E=await resp.json();
-    allShows=[...new Set(E.map(e=>e.show))].sort((a,b)=>a.localeCompare(b));
-    allShows.forEach(s=>clr(s));
-    const prev=new Set(active);
-    // A show is "new" if we've never seen it in a previous successful
-    // load this session. New shows default to visible even after a live
-    // Sync click (not just a full page reload) — otherwise a newly-added
-    // partner show quietly shows up dimmed/off in the filter pills and
-    // never renders until someone notices and clicks it on.
-    active=new Set(allShows.filter(s=>prev.size===0||prev.has(s)||!knownShows.has(s)));
-    if(active.size===0)active=new Set(allShows);
-    knownShows=new Set(allShows);
+    computeShows(true);
     clearState();
-    document.getElementById("sync-time").textContent="Synced "+new Date().toLocaleTimeString([],{hour:"2-digit",minute:"2-digit"})+" · "+E.length+" events";
+    document.getElementById("sync-time").textContent="Synced "+new Date().toLocaleTimeString([],{hour:"2-digit",minute:"2-digit"})+" · "+tabEvents().length+" "+(tab==="rec"?"events":tab==="publish"?"releases":"OOO days");
     buildFilters();
     renderCurrent();
   }catch(err){
@@ -250,10 +255,11 @@ function renderMonth(){
     const ds=cell.curr&&cell.dateObj?dateKey(cell.dateObj):"";
     const evs=byDate[ds]||[];
     const pills=evs.map((ev,idx)=>{
-      const c=clr(ev.show);const dash=ev.source!=="skedda"?";border:1.5px dashed "+c.tx+"60":"";
+      const c=clr(ev.show);const dash=(ev.source!=="skedda"&&!ev.cat)?";border:1.5px dashed "+c.tx+"60":"";
       const short=SHORT_NAMES[ev.show]||ev.show;
       const guest=ev.talent&&ev.talent!=="TBD"?" · "+ev.talent.split(/[,\/]/)[0].trim():"";
-      return "<div class=\"ev\" style=\"background:"+c.bg+";color:"+c.tx+dash+"\" onclick=\"openModal(event,'"+ds+"',"+idx+")\">"+"<span class=\"ev-name\">"+short+"</span>"+"<span class=\"ev-time\">"+fmtTime(ev.s)+guest+"</span></div>";
+      const sub=ev.cat?(ev.tag||""):fmtTime(ev.s)+guest;
+      return "<div class=\"ev\" style=\"background:"+c.bg+";color:"+c.tx+dash+"\" onclick=\"openModal(event,'"+ds+"',"+idx+")\">"+"<span class=\"ev-name\">"+short+"</span>"+(sub?"<span class=\"ev-time\">"+sub+"</span>":"")+"</div>";
     }).join("");
     return "<div class=\"day-cell"+(cell.curr?"":" other")+(isToday?" today":"")+"\"><div class=\"day-num\">"+cell.day+"</div>"+pills+"</div>";
   }).join("");
@@ -305,9 +311,9 @@ function renderList(){
     const hdr=dow+", "+MO[d.getMonth()]+" "+d.getDate()+", "+d.getFullYear();
     const rows=byDate[date].map((ev,idx)=>{
       const c=clr(ev.show);
-      const border=ev.source!=="skedda"?"border:1.5px dashed "+c.tx+"60;border-radius:4px;padding:6px 5px;":"";
-      const detail=ev.talent&&ev.talent!=="TBD"?ev.talent:ev.booking;
-      return "<div class=\"list-ev\" style=\""+border+"\" onclick=\"openModal(event,'"+date+"',"+idx+")\">"+"<div class=\"list-dot\" style=\"background:"+c.bg+";border:1px solid "+c.tx+"50\"></div>"+"<div class=\"list-show\">"+ev.show+"</div>"+"<div class=\"list-detail\">"+detail+"</div>"+"<div class=\"list-pod\">"+ev.pod+"</div>"+"<div class=\"list-time\">"+fmtTime(ev.s)+"</div></div>";
+      const border=(ev.source!=="skedda"&&!ev.cat)?"border:1.5px dashed "+c.tx+"60;border-radius:4px;padding:6px 5px;":"";
+      const detail=ev.cat?(ev.notes||""):(ev.talent&&ev.talent!=="TBD"?ev.talent:ev.booking);
+      return "<div class=\"list-ev\" style=\""+border+"\" onclick=\"openModal(event,'"+date+"',"+idx+")\">"+"<div class=\"list-dot\" style=\"background:"+c.bg+";border:1px solid "+c.tx+"50\"></div>"+"<div class=\"list-show\">"+ev.show+"</div>"+"<div class=\"list-detail\">"+detail+"</div>"+"<div class=\"list-pod\">"+(ev.cat?"":ev.pod)+"</div>"+"<div class=\"list-time\">"+(ev.cat?"":fmtTime(ev.s))+"</div></div>";
     }).join("");
     return "<div class=\"list-day\"><div class=\"list-day-hdr\">"+hdr+"</div>"+rows+"</div>";
   }).join("");
@@ -316,10 +322,10 @@ function renderList(){
 function renderLegend(id){
   const leg=document.getElementById(id);
   leg.innerHTML=allShows.map(s=>{const c=clr(s);return"<div class=\"leg-item\"><div class=\"leg-dot\" style=\"background:"+c.bg+";border:1px solid "+c.tx+"40\"></div><span>"+s+"</span></div>";}).join("")+
-  "<div class=\"leg-item\" style=\"margin-left:auto;padding-left:12px;border-left:1px solid var(--border)\"><span style=\"display:inline-block;width:14px;height:10px;border:1.5px dashed #888;border-radius:2px;margin-right:5px;vertical-align:middle\"></span><span>Partner calendar</span></div>";
+  (tab==="rec"?"<div class=\"leg-item\" style=\"margin-left:auto;padding-left:12px;border-left:1px solid var(--border)\"><span style=\"display:inline-block;width:14px;height:10px;border:1.5px dashed #888;border-radius:2px;margin-right:5px;vertical-align:middle\"></span><span>Partner calendar</span></div>":"");
 }
 
-function openModal(e,dateStr,idx){e.stopPropagation();const evs=E.filter(ev=>ev.d===dateStr&&active.has(ev.show));const ev=evs[idx];if(!ev)return;showModal(ev);}
+function openModal(e,dateStr,idx){e.stopPropagation();const evs=filtered().filter(ev=>ev.d===dateStr);const ev=evs[idx];if(!ev)return;showModal(ev);}
 
 function showModal(ev){
   const c=clr(ev.show);
@@ -339,12 +345,11 @@ function showModal(ev){
     "<span class=\"mc-source\">&#128194; "+(SOURCE_LABELS[ev.source]||ev.source)+"</span>"+
     "<hr class=\"mc-divider\">"+
     "<div class=\"mc-row\"><span class=\"mc-key\">&#128197; Date</span><span class=\"mc-val\">"+ev.d+"</span></div>"+
-    "<div class=\"mc-row\"><span class=\"mc-key\">&#128336; Time</span><span class=\"mc-val\">"+ts+"</span></div>"+
-    "<div class=\"mc-row\"><span class=\"mc-key\">&#128250; Studio</span><span class=\"mc-val\">"+ev.pod+"</span></div>"+
+    (ev.cat?"":"<div class=\"mc-row\"><span class=\"mc-key\">&#128336; Time</span><span class=\"mc-val\">"+ts+"</span></div>")+
+    (ev.cat?"":"<div class=\"mc-row\"><span class=\"mc-key\">&#128250; Studio</span><span class=\"mc-val\">"+ev.pod+"</span></div>")+
     (ev.type?"<div class=\"mc-row\"><span class=\"mc-key\">&#127909; Type</span><span class=\"mc-val\">"+ev.type+"</span></div>":"")+
     statusHtml+or+br+
-    "<hr class=\"mc-divider\">"+
-    "<div class=\"mc-row\" style=\"align-items:flex-start\"><span class=\"mc-key\" style=\"padding-top:4px\">&#127908; Talent</span><span class=\"mc-val\">"+tc+"</span></div>"+
+    (ev.cat?"":"<hr class=\"mc-divider\"><div class=\"mc-row\" style=\"align-items:flex-start\"><span class=\"mc-key\" style=\"padding-top:4px\">&#127908; Talent</span><span class=\"mc-val\">"+tc+"</span></div>")+
     dr+nr+"</div></div>";
 }
 function closeModal(){document.getElementById("modal-root").innerHTML="";}
@@ -357,6 +362,18 @@ function setView(v){
   document.getElementById("btn-month").classList.toggle("active",v==="month");
   document.getElementById("btn-studio").classList.toggle("active",v==="studio");
   document.getElementById("btn-list").classList.toggle("active",v==="list");
+  renderCurrent();
+}
+function setTab(t){
+  tab=t;
+  ["rec","publish","ooo"].forEach(k=>document.getElementById("tab-"+k).classList.toggle("active",k===t));
+  const T={rec:["VMPN Recording Calendar","Pod bookings only · Skedda + partner shows"],publish:["VMPN Show Publishing Calendar","Episode release dates · from the ops Show Recording Calendar"],ooo:["VMPN Show OOO Calendar","Out-of-office dates · from the ops Show Recording Calendar"]};
+  document.getElementById("toolbar-title").textContent=T[t][0];
+  document.getElementById("toolbar-sub").textContent=T[t][1];
+  document.getElementById("btn-studio").style.display=t==="rec"?"":"none";
+  computeShows(false);
+  buildFilters();
+  if(t!=="rec"&&view==="studio"){setView("month");return;}
   renderCurrent();
 }
 function renderCurrent(){if(view==="month")renderMonth();else if(view==="studio")renderStudio();else renderList();}
